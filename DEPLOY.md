@@ -73,8 +73,10 @@ vercel --prod
 ```bash
 # locally
 docker build -f JustDoItAPI/Dockerfile -t mmirvaliyev/justdoit-api:prototype . && docker push mmirvaliyev/justdoit-api:prototype
-# on the server
+# on the server (bundled Caddy)
 docker compose -f compose.prod.yaml pull api && docker compose -f compose.prod.yaml up -d api
+# on the server (sharing an existing Caddy): always pass both files, or the API loses the proxy network
+docker compose -f compose.prod.yaml -f compose.shared-proxy.yaml pull api && docker compose -f compose.prod.yaml -f compose.shared-proxy.yaml up -d api
 ```
 
 Database migrations run automatically when the API starts.
