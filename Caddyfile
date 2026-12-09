@@ -1,0 +1,6 @@
+# Caddy gets and renews a Let's Encrypt certificate for API_HOST automatically.
+# Without a domain, use the server IP via sslip.io, e.g. 203-0-113-10.sslip.io
+{$API_HOST} {
+	encode gzip
+	reverse_proxy api:8080
+}

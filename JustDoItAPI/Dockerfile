@@ -1,8 +1,10 @@
-﻿FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
-USER $APP_UID
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 WORKDIR /app
+# The app writes Serilog files to /app/logs and runs as a non-root user,
+# so the folder has to exist and belong to that user before switching to it
+RUN mkdir -p /app/logs && chown $APP_UID /app/logs
+USER $APP_UID
 EXPOSE 8080
-EXPOSE 8081
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
