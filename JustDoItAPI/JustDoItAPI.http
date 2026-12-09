@@ -1,0 +1,6 @@
+@JustDoItAPI_HostAddress = http://localhost:5225
+
+GET {{JustDoItAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
