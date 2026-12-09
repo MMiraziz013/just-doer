@@ -23,7 +23,7 @@ sudo ss -tlnp | grep -E ':80 |:443 '   # is anything already using 80/443?
 ```
 
 - If ports 80 and 443 are free, use the Caddy setup below.
-- If another proxy (nginx, Traefik, another Caddy) already holds them, remove the `caddy` service from `compose.prod.yaml`, publish the API with `ports: ["127.0.0.1:8080:8080"]`, and point that proxy at `127.0.0.1:8080`.
+- If another Caddy container already holds them (the case on the current Hetzner server, where `sostav-caddy` does), use **"Sharing an existing Caddy"** at the end of this file instead of the bundled Caddy.
 
 ## 3. Copy the files and configure
 
@@ -78,3 +78,31 @@ docker compose -f compose.prod.yaml pull api && docker compose -f compose.prod.y
 ```
 
 Database migrations run automatically when the API starts.
+
+## Sharing an existing Caddy
+
+On the Hetzner server, `sostav-caddy` already serves ports 80 and 443 for the other apps. JustDoIt doesn't run its own Caddy there. Instead, its API joins that Caddy's Docker network, and that Caddy gets one more site block.
+
+1. Find the existing Caddy's network and Caddyfile:
+   ```bash
+   docker inspect sostav-caddy --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+   docker inspect sostav-caddy --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
+   ```
+2. In `~/justdoit/.env`, set `PROXY_NETWORK` to that network's name. `API_HOST` isn't used in this setup.
+3. Start the database and the API, without the bundled Caddy:
+   ```bash
+   docker compose -f compose.prod.yaml -f compose.shared-proxy.yaml up -d
+   ```
+4. Add a site to the existing Caddyfile, at the host path the mount output showed:
+   ```
+   <ip-with-dashes>.sslip.io {
+       encode gzip
+       reverse_proxy justdoit-api:8080
+   }
+   ```
+5. Reload Caddy without downtime for the other sites:
+   ```bash
+   docker exec sostav-caddy caddy reload --config /etc/caddy/Caddyfile
+   ```
+   If the Caddyfile is mounted as a single file and your editor replaced it (vim and nano can), the container still sees the old version and the reload changes nothing. In that case run `docker restart sostav-caddy`, which drops the other sites for a second or two.
+6. Check it: `curl https://<ip-with-dashes>.sslip.io/health`.

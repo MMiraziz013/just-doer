@@ -1,0 +1,21 @@
+# Use this on a server where another Caddy already owns ports 80/443.
+# It skips our own caddy service and joins the API to that proxy's Docker network,
+# so the existing Caddy can reach it as justdoit-api:8080.
+#
+#   docker compose -f compose.prod.yaml -f compose.shared-proxy.yaml up -d
+#
+# Requires PROXY_NETWORK in .env (the network the existing Caddy container is on).
+services:
+  caddy:
+    profiles: ["own-caddy"]   # not started unless explicitly requested
+
+  api:
+    container_name: justdoit-api
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK}
