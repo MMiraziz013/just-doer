@@ -28,17 +28,11 @@ public class TaskItemConfigurations :IEntityTypeConfiguration<TaskItem>
         builder.Property(t => t.IsCompleted)
             .HasColumnName("is_completed");
 
-        builder.Property(t => t.LabelId)
-            .HasColumnName("label_id");
-
         builder.Property(t => t.Priority)
             .HasColumnName("priority");
 
         builder.Property(t => t.Deadline)
             .HasColumnName("deadline");
-
-        builder.Property(t => t.AssigneeId)
-               .HasColumnName("assignee_id");
 
         builder.Property(g => g.CreatedAt)
             .HasColumnName("created_at");
@@ -58,6 +52,8 @@ public class TaskItemConfigurations :IEntityTypeConfiguration<TaskItem>
         builder.HasMany(t => t.Assignees)
             .WithMany(a => a.AssignedTasks);
 
-        builder.HasMany(t => t.Labels);
+        builder.HasMany(t => t.Labels)
+            .WithMany(l => l.TaskItems)
+            .UsingEntity(j => j.ToTable("task_item_labels"));
     }
 }

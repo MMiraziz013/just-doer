@@ -8,6 +8,7 @@ public class CardItem : BaseEntity
     public Guid CreatorId { get; set; }
     public bool IsCompleted { get; set; }
     public DateTime? Deadline { get; set; }
+    public int Position { get; set; }
 
     public User Creator { get; set; } = null!;
     public ICollection<TaskItem> TaskItems { get; set; } = [];

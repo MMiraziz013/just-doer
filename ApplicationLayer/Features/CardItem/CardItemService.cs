@@ -1,7 +1,7 @@
+using ApplicationLayer.Common.Extensions;
 using ApplicationLayer.Common.Interfaces;
 using ApplicationLayer.Common.Models;
 using ApplicationLayer.Features.CardItem.DTOs;
-using DomainLayer.Enums;
 
 namespace ApplicationLayer.Features.CardItem;
 
@@ -45,30 +45,26 @@ public class CardItemService(
 
         if (creatorId is null || username is null) return Result.Failure<GetCardItemDto>("Not logged in");
 
+        if (string.IsNullOrWhiteSpace(addCardItemDto.Title))
+            return Result.Failure<GetCardItemDto>("Title is required");
+
         var group = await groupRepository.GetGroupByIdAsync(addCardItemDto.GroupId);
         if (group is null)
             return Result.Failure<GetCardItemDto>("Group not found");
-
-        addCardItemDto.Title = addCardItemDto.Title.ToLowerInvariant();
 
         var toAdd = new DomainLayer.Entities.CardItem()
         {
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
-            Title = addCardItemDto.Title,
+            Title = addCardItemDto.Title.Trim(),
             Description = addCardItemDto.Description,
             GroupId = addCardItemDto.GroupId,
             Group = group,
             IsCompleted = addCardItemDto.IsCompleted,
-            Deadline = addCardItemDto.Deadline,
+            Deadline = addCardItemDto.Deadline.ToUtc(),
+            Position = await cardItemRepository.GetNextPositionAsync(addCardItemDto.GroupId),
             CreatorId = creatorId.Value,
         };
-
-        var exists = await cardItemRepository.Exists(toAdd.Title);
-        if (exists)
-        {
-            return Result.Failure<GetCardItemDto>("Card item already exists");
-        }
 
         var isAdded = await cardItemRepository.AddCardItem(toAdd);
         if (isAdded is null)
@@ -96,27 +92,32 @@ public class CardItemService(
             return Result.Failure<GetCardItemDto>("Card item not found");
         }
 
-        if (!string.IsNullOrEmpty(updateCardItemDto.Title))
+        if (!string.IsNullOrWhiteSpace(updateCardItemDto.Title))
         {
-            cardItem.Title = updateCardItemDto.Title!;
+            cardItem.Title = updateCardItemDto.Title.Trim();
         }
 
-        if (!string.IsNullOrEmpty(updateCardItemDto.Description))
+        if (updateCardItemDto.Description is not null)
         {
-            cardItem.Description = updateCardItemDto.Description!;
+            cardItem.Description = updateCardItemDto.Description;
         }
 
-        if (updateCardItemDto.Deadline is not null)
+        if (updateCardItemDto.ClearDeadline)
         {
-            cardItem.Deadline = updateCardItemDto.Deadline.Value;
+            cardItem.Deadline = null;
+        }
+        else if (updateCardItemDto.Deadline is not null)
+        {
+            cardItem.Deadline = updateCardItemDto.Deadline.ToUtc();
         }
 
-        var isUpdated = await cardItemRepository.UpdateCardItem(cardItem);
-
-        if (isUpdated == false)
+        if (updateCardItemDto.IsCompleted is not null)
         {
-            return Result.Failure<GetCardItemDto>("Card item could not be updated");
+            cardItem.IsCompleted = updateCardItemDto.IsCompleted.Value;
         }
+
+        // Saving nothing (no field changed) is not an error
+        await cardItemRepository.UpdateCardItem(cardItem);
 
         var updatedCardItemDto = autoMapper.ToGetCardItemDto(cardItem);
         if (updatedCardItemDto is null)
@@ -127,28 +128,38 @@ public class CardItemService(
         return updatedCardItemDto;
     }
 
-    public async Task<Result<bool>> ChangeGroupAsync(Guid groupId, Guid cardItemId)
+    public async Task<Result<bool>> MoveCardItemAsync(Guid cardItemId, MoveCardItemDto moveCardItemDto)
     {
-        var group = await groupRepository.GetGroupByIdAsync(groupId);
-        if (group is null)
-        {
-            return  Result.Failure<bool>("Group not found");
-        }
-
         var cardItem = await cardItemRepository.GetCardItemByIdAsync(cardItemId);
         if (cardItem is null)
         {
             return Result.Failure<bool>("Card item not found");
         }
 
-        cardItem.GroupId = groupId;
-        var isUpdated = await cardItemRepository.UpdateCardItem(cardItem);
-        if (!isUpdated)
+        var targetGroup = await groupRepository.GetGroupByIdAsync(moveCardItemDto.GroupId);
+        if (targetGroup is null)
         {
-            return Result.Failure<bool>("Card item could not be updated");
+            return  Result.Failure<bool>("Group not found");
         }
 
-        return  true;
+        // Take the card out of its current column and close the gap
+        var sourceCards = await cardItemRepository.GetCardItemsByGroupIdAsync(cardItem.GroupId);
+        sourceCards.RemoveAll(c => c.Id == cardItem.Id);
+        Reindex(sourceCards);
+
+        // Put it into the target column at the requested position
+        var targetCards = cardItem.GroupId == targetGroup.Id
+            ? sourceCards
+            : await cardItemRepository.GetCardItemsByGroupIdAsync(targetGroup.Id);
+
+        targetCards.Insert(Math.Clamp(moveCardItemDto.Position, 0, targetCards.Count), cardItem);
+        cardItem.GroupId = targetGroup.Id;
+        cardItem.Group = targetGroup;
+        Reindex(targetCards);
+
+        // Dropping a card where it already was changes nothing, which is still a success
+        await cardItemRepository.SaveChangesAsync();
+        return true;
     }
 
     public async Task<Result<bool>> RemoveCardItemAsync(Guid cardItemId)
@@ -159,11 +170,21 @@ public class CardItemService(
             return Result.Failure<bool>("No such card item");
         }
 
+        var groupId = cardItem.GroupId;
         var isRemoved = await cardItemRepository.RemoveCardItem(cardItem.Id);
-        return isRemoved;
+        if (!isRemoved)
+        {
+            return Result.Failure<bool>("Card item could not be removed");
+        }
+
+        var remaining = await cardItemRepository.GetCardItemsByGroupIdAsync(groupId);
+        Reindex(remaining);
+        await cardItemRepository.SaveChangesAsync();
+
+        return true;
     }
 
-    public async Task<Result<bool>> ChangeStatusAsync(Guid cardItemId, CardStatus cardStatus)
+    public async Task<Result<bool>> ToggleCompletedAsync(Guid cardItemId)
     {
         var cardItem = await cardItemRepository.GetCardItemByIdAsync(cardItemId);
         if (cardItem is null)
@@ -171,13 +192,21 @@ public class CardItemService(
             return Result.Failure<bool>("No such card item");
         }
 
-        cardItem.IsCompleted = cardItem.IsCompleted ? cardItem.IsCompleted = false : cardItem.IsCompleted = true;
+        cardItem.IsCompleted = !cardItem.IsCompleted;
         var isUpdated = await cardItemRepository.UpdateCardItem(cardItem);
-        // if (!isUpdated)
-        // {
-        //     return Result.Failure<bool>("Unable to change the status");
-        // }
+        if (!isUpdated)
+        {
+            return Result.Failure<bool>("Unable to change the status");
+        }
 
-        return isUpdated;
+        return cardItem.IsCompleted;
+    }
+
+    private static void Reindex(List<DomainLayer.Entities.CardItem> cards)
+    {
+        for (var i = 0; i < cards.Count; i++)
+        {
+            cards[i].Position = i;
+        }
     }
 }

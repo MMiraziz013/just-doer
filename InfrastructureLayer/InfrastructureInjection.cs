@@ -40,6 +40,8 @@ public static class InfrastructureInjection
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<ICardItemRepository, CardItemRepository>();
+        services.AddScoped<ITaskItemRepository, TaskItemRepository>();
+        services.AddScoped<ILabelRepository, LabelRepository>();
 
         return services;
     }

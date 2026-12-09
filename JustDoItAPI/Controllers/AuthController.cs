@@ -31,7 +31,7 @@ public class AuthController(
     }
 
     /// <summary>
-    /// Login with phone and password
+    /// Login with username and password
     /// </summary>
     [HttpPost("login")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
@@ -63,7 +63,7 @@ public class AuthController(
             return Unauthorized(new { error = result.Error });
         }
 
-        return result.IsFailure ? BadRequest(new {error = result.Error}) : Ok(result.Value.Response);
+        return Ok(result.Value.Response);
     }
 
     [HttpPost("logout")]

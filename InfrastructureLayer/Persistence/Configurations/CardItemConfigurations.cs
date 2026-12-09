@@ -27,6 +27,9 @@ public class CardItemConfigurations : IEntityTypeConfiguration<CardItem>
         builder.Property(c => c.Deadline)
             .HasColumnName("deadline");
 
+        builder.Property(c => c.Position)
+            .HasColumnName("position");
+
         builder.HasOne(c => c.Creator)
             .WithMany(u => u.CreatedCards)
             .HasForeignKey(c=> c.CreatorId);

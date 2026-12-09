@@ -2,6 +2,8 @@
 using ApplicationLayer.Features.Auth;
 using ApplicationLayer.Features.CardItem;
 using ApplicationLayer.Features.Group;
+using ApplicationLayer.Features.Label;
+using ApplicationLayer.Features.TaskItem;
 using ApplicationLayer.Features.User;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +19,8 @@ public static class ApplicationInjection
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IGroupService, GroupService>();
         services.AddScoped<ICardItemService, CardItemService>();
+        services.AddScoped<ITaskItemService, TaskItemService>();
+        services.AddScoped<ILabelService, LabelService>();
 
         return services;
     }

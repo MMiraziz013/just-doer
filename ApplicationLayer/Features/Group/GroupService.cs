@@ -1,13 +1,12 @@
 using ApplicationLayer.Common.Interfaces;
 using ApplicationLayer.Common.Models;
-using ApplicationLayer.Features.CardItem.DTOs;
 using ApplicationLayer.Features.Group.DTOs;
 
 namespace ApplicationLayer.Features.Group;
 
 public class GroupService(IGroupRepository groupRepository,
-    IUserRepository userRepository,
-    ICurrentUserService currentUserService) : IGroupService
+    ICurrentUserService currentUserService,
+    IAutoMapper autoMapper) : IGroupService
 {
     public async Task<Result<GetGroupDto>> GetGroupByIdAsync(Guid groupId)
     {
@@ -17,25 +16,11 @@ public class GroupService(IGroupRepository groupRepository,
             return Result.Failure<GetGroupDto>("Group not found");
         }
 
-        var groupDto = new GetGroupDto
+        var groupDto = autoMapper.ToGetGroupDto(group);
+        if (groupDto is null)
         {
-            Id = group.Id,
-            CreatedAt = group.CreatedAt,
-            UpdatedAt = group.UpdatedAt,
-            Title = group.Title,
-            CardItemsMinimal = new List<GetCardItemMinimalDto>(group.CardItems.Select(ci => new GetCardItemMinimalDto
-            {
-                Id = ci.Id,
-                CreatedAt = ci.CreatedAt,
-                UpdatedAt = ci.UpdatedAt,
-                Title = ci.Title,
-                Description = ci.Description,
-                IsCompleted = ci.IsCompleted,
-                Deadline = ci.Deadline,
-                CreatedBy = ci.Creator.Username,
-            })),
-            CreatedBy = group.Creator.Username,
-        };
+            return Result.Failure<GetGroupDto>("Group can't be handled");
+        }
 
         return groupDto;
     }
@@ -43,25 +28,9 @@ public class GroupService(IGroupRepository groupRepository,
     public async Task<Result<ICollection<GetGroupDto>>> GetGroupsAsync()
     {
         var groups = await groupRepository.GetGroupsAsync();
-        var groupDtos = groups.Select(group => new GetGroupDto
-            {
-                Id = group.Id,
-                CreatedAt = group.CreatedAt,
-                UpdatedAt = group.UpdatedAt,
-                Title = group.Title,
-                CardItemsMinimal = new List<GetCardItemMinimalDto>(group.CardItems.Select(ci => new GetCardItemMinimalDto
-                {
-                    Id = ci.Id,
-                    CreatedAt = ci.CreatedAt,
-                    UpdatedAt = ci.UpdatedAt,
-                    Title = ci.Title,
-                    Description = ci.Description,
-                    IsCompleted = ci.IsCompleted,
-                    Deadline = ci.Deadline,
-                    CreatedBy = ci.Creator.Username,
-                })),
-                CreatedBy = group.Creator.Username,
-            })
+        var groupDtos = groups
+            .OrderBy(g => g.Position)
+            .Select(g => autoMapper.ToGetGroupDto(g)!)
             .ToList();
 
         return groupDtos;
@@ -77,22 +46,19 @@ public class GroupService(IGroupRepository groupRepository,
             return Result.Failure<GetGroupDto>("Not logged in");
         }
 
-        groupInput.Title = groupInput.Title.ToLower();
+        if (string.IsNullOrWhiteSpace(groupInput.Title))
+        {
+            return Result.Failure<GetGroupDto>("Title is required");
+        }
 
         var groupEntity = new DomainLayer.Entities.Group
         {
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
-            Title = groupInput.Title,
+            Title = groupInput.Title.Trim(),
+            Position = await groupRepository.GetNextPositionAsync(),
             CreatedById = creatorId.Value
         };
-
-        var exists = await groupRepository.Exists(groupEntity.Title);
-
-        if (exists)
-        {
-            return Result.Failure<GetGroupDto>("Group already exists");
-        }
 
         var addedGroup = await groupRepository.AddGroupAsync(groupEntity);
         if (addedGroup == null)
@@ -106,6 +72,7 @@ public class GroupService(IGroupRepository groupRepository,
             CreatedAt = addedGroup.CreatedAt,
             UpdatedAt = addedGroup.UpdatedAt,
             Title = addedGroup.Title,
+            Position = addedGroup.Position,
             CreatedBy = username
         };
     }
@@ -120,7 +87,7 @@ public class GroupService(IGroupRepository groupRepository,
 
         if (!string.IsNullOrWhiteSpace(updateGroup.Title))
         {
-            group.Title = updateGroup.Title;
+            group.Title = updateGroup.Title.Trim();
         }
         group.UpdatedAt = DateTime.UtcNow;
 
@@ -136,8 +103,34 @@ public class GroupService(IGroupRepository groupRepository,
             CreatedAt = group.CreatedAt,
             UpdatedAt = group.UpdatedAt,
             Title = group.Title,
+            Position = group.Position,
             CreatedBy = group.Creator.Username
         };
+    }
+
+    public async Task<Result<bool>> ReorderGroupAsync(Guid groupId, int newPosition)
+    {
+        var groups = (await groupRepository.GetGroupsAsync())
+            .OrderBy(g => g.Position)
+            .ToList();
+
+        var group = groups.FirstOrDefault(g => g.Id == groupId);
+        if (group is null)
+        {
+            return Result.Failure<bool>("Group not found");
+        }
+
+        groups.Remove(group);
+        groups.Insert(Math.Clamp(newPosition, 0, groups.Count), group);
+
+        for (var i = 0; i < groups.Count; i++)
+        {
+            groups[i].Position = i;
+        }
+
+        // Nothing to save is fine: the group was already at that position
+        await groupRepository.SaveChangesAsync();
+        return true;
     }
 
     public async Task<Result<bool>> DeleteGroupAsync(Guid groupId)

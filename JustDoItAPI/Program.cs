@@ -5,6 +5,8 @@ using ApplicationLayer.Common.Interfaces;
 using ApplicationLayer.Common.Settings;
 using DataLayer;
 using DataLayer.Persistence.Seed;
+using JustDoItAPI.Middlewares;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -45,6 +47,7 @@ public static class Program
 
         // Add seeder
         builder.Services.AddScoped<AdminSeeder>();
+        builder.Services.AddScoped<LabelSeeder>();
 
         // HttpContextAccessor for CurrentUserService
         builder.Services.AddHttpContextAccessor();
@@ -99,7 +102,17 @@ public static class Program
         });
 
         builder.Services.AddAuthorization();
-        builder.Services.AddControllers();
+        builder.Services.AddControllers()
+            .AddJsonOptions(options =>
+                options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+        // The API runs behind a reverse proxy (Caddy) that terminates TLS
+        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+        });
 
         // Read and validate CORS settings
         var corsSettings = builder.Configuration
@@ -159,7 +172,13 @@ public static class Program
 
             var seeder = scope.ServiceProvider.GetRequiredService<AdminSeeder>();
             await seeder.SeedAsync();
+
+            var labelSeeder = scope.ServiceProvider.GetRequiredService<LabelSeeder>();
+            await labelSeeder.SeedAsync();
         }
+
+        app.UseForwardedHeaders();
+        app.UseMiddleware<ExceptionHandlingMiddleware>();
 
         app.UseSwagger();
         app.UseSwaggerUI(options =>
@@ -171,15 +190,12 @@ public static class Program
         // CORS must come before authentication and routing
         app.UseCors("AllowFrontend");
 
-        // Only redirect to HTTPS in production
-        if (!app.Environment.IsDevelopment())
-        {
-            app.UseHttpsRedirection();
-        }
+        // No HTTPS redirection: TLS is handled by the reverse proxy in production
 
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
+        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
         await app.RunAsync();
     }

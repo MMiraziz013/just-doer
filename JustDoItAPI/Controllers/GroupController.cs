@@ -7,6 +7,7 @@ namespace JustDoItAPI.Controllers;
 
 [ApiController]
 [Route("api/group")]
+[Authorize]
 public class GroupController(IGroupService groupService) : ControllerBase
 {
     [HttpGet("{id:guid}")]
@@ -15,7 +16,7 @@ public class GroupController(IGroupService groupService) : ControllerBase
         var group = await groupService.GetGroupByIdAsync(id);
         if (group.IsFailure)
         {
-            return BadRequest(new {error  = group.Error});
+            return NotFound(new {error  = group.Error});
         }
 
         return Ok(group.Value);
@@ -33,7 +34,6 @@ public class GroupController(IGroupService groupService) : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> AddGroup([FromBody] AddGroupDto groupDto)
     {
         var addedGroup = await groupService.AddGroupAsync(groupDto);
@@ -46,7 +46,6 @@ public class GroupController(IGroupService groupService) : ControllerBase
     }
 
     [HttpPut]
-    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateGroup([FromBody] UpdateGroupDto groupDto)
     {
         var updatedGroup = await groupService.UpdateGroupAsync(groupDto);
@@ -58,8 +57,19 @@ public class GroupController(IGroupService groupService) : ControllerBase
         return Ok(updatedGroup.Value);
     }
 
+    [HttpPatch("{id:guid}/position")]
+    public async Task<IActionResult> ReorderGroup(Guid id, [FromBody] ReorderGroupDto reorderGroupDto)
+    {
+        var isReordered = await groupService.ReorderGroupAsync(id, reorderGroupDto.Position);
+        if (isReordered.IsFailure)
+        {
+            return BadRequest(new { error = isReordered.Error });
+        }
+
+        return Ok(isReordered.Value);
+    }
+
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> DeleteGroup(Guid id)
     {
         var isDeleted = await groupService.DeleteGroupAsync(id);

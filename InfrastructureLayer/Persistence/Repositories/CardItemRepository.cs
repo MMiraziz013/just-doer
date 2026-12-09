@@ -12,6 +12,10 @@ public class CardItemRepository(IDataContext dataContext) : ICardItemRepository
             .Include(ci=> ci.Group)
             .ThenInclude(g=> g.Creator)
             .Include(ci=> ci.Creator)
+            .Include(ci => ci.TaskItems).ThenInclude(t => t.Author)
+            .Include(ci => ci.TaskItems).ThenInclude(t => t.Assignees)
+            .Include(ci => ci.TaskItems).ThenInclude(t => t.Labels)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(c => c.Id == cardItemId);
         return cardItem;
     }
@@ -22,8 +26,31 @@ public class CardItemRepository(IDataContext dataContext) : ICardItemRepository
             .Include(ci=> ci.Creator)
             .Include(ci=>ci.Group)
             .ThenInclude(g=> g.Creator)
+            .Include(ci => ci.TaskItems).ThenInclude(t => t.Author)
+            .Include(ci => ci.TaskItems).ThenInclude(t => t.Assignees)
+            .Include(ci => ci.TaskItems).ThenInclude(t => t.Labels)
+            .AsSplitQuery()
+            .OrderBy(ci => ci.Position)
             .ToListAsync();
         return cardItems;
+    }
+
+    public async Task<List<CardItem>> GetCardItemsByGroupIdAsync(Guid groupId)
+    {
+        return await dataContext.CardItems
+            .Where(ci => ci.GroupId == groupId)
+            .OrderBy(ci => ci.Position)
+            .ThenBy(ci => ci.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<int> GetNextPositionAsync(Guid groupId)
+    {
+        var max = await dataContext.CardItems
+            .Where(ci => ci.GroupId == groupId)
+            .MaxAsync(ci => (int?)ci.Position);
+
+        return (max ?? -1) + 1;
     }
 
     public async Task<CardItem?> AddCardItem(CardItem addCardItem)
@@ -36,7 +63,8 @@ public class CardItemRepository(IDataContext dataContext) : ICardItemRepository
 
     public async Task<bool> UpdateCardItem(CardItem updateCardItem)
     {
-        dataContext.CardItems.Update(updateCardItem);
+        // The card is tracked (it was loaded through this context), so saving is enough.
+        // Calling Update() here would mark the whole loaded graph (group, creator, tasks) as modified.
         return await dataContext.SaveChangesAsync() > 0;
     }
 
@@ -46,7 +74,12 @@ public class CardItemRepository(IDataContext dataContext) : ICardItemRepository
             .Where(c => c.Id == cardItemId)
             .FirstOrDefaultAsync();
 
-        dataContext.CardItems.Remove(toRemove!);
+        if (toRemove is null)
+        {
+            return false;
+        }
+
+        dataContext.CardItems.Remove(toRemove);
 
         var isDeleted = await dataContext.SaveChangesAsync() > 0;
         return isDeleted;

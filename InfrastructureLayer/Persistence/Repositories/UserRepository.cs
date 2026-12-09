@@ -22,6 +22,19 @@ public class UserRepository(IDataContext dataContext) : IUserRepository
         return user;
     }
 
+    public async Task<List<User>> GetUsersByIdsAsync(IEnumerable<Guid> userIds)
+    {
+        var ids = userIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await dataContext.Users
+            .Where(u => ids.Contains(u.Id) && u.IsActive)
+            .ToListAsync();
+    }
+
     public Task<User?> UpdateAsync(User user)
     {
         throw new NotImplementedException();

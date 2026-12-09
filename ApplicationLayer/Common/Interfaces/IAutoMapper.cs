@@ -1,5 +1,6 @@
 using ApplicationLayer.Features.CardItem.DTOs;
 using ApplicationLayer.Features.Group.DTOs;
+using ApplicationLayer.Features.Label.DTOs;
 using ApplicationLayer.Features.TaskItem.DTOs;
 using ApplicationLayer.Features.User.DTOs;
 using DomainLayer.Entities;
@@ -13,6 +14,7 @@ public interface IAutoMapper
 
     #region Group
 
+    GetGroupDto? ToGetGroupDto(Group group);
     GetGroupMinimalDto? ToGetGroupMinimalDto(Group group);
     #endregion
 
@@ -25,5 +27,9 @@ public interface IAutoMapper
     #region TaskItem
     GetTaskItemDto? ToGetTaskItemDto(TaskItem taskItem);
     GetTaskItemMinimalDto? ToGetTaskItemMinimalDto(TaskItem taskItem);
+    #endregion
+
+    #region Label
+    GetLabelDto? ToGetLabelDto(Label label);
     #endregion
 }

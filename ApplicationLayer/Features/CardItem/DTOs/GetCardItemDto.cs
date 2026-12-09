@@ -1,5 +1,4 @@
 using ApplicationLayer.Features.Group.DTOs;
-using ApplicationLayer.Features.TaskItem;
 using ApplicationLayer.Features.TaskItem.DTOs;
 using DomainLayer.Entities;
 
@@ -11,7 +10,9 @@ public class GetCardItemDto : BaseEntity
     public string Description { get; set; } = string.Empty;
     public bool IsCompleted { get; set; }
     public DateTime? Deadline { get; set; }
+    public int Position { get; set; }
+    public Guid GroupId { get; set; }
     public string Creator { get; set; } = null!;
     public ICollection<GetTaskItemDto> TaskItems { get; set; } = [];
-    public GetGroupMinimalDto? Group { get; set; } = null!;
+    public GetGroupMinimalDto? Group { get; set; }
 }

@@ -6,6 +6,6 @@ namespace ApplicationLayer.Common.Interfaces;
 public interface IUserService
 {
     Task<Result<GetUserDto>> GetUserByIdAsync(Guid userId);
-
-    //TODO: Complete the user interface & implement User Service
+    Task<Result<List<GetUserDto>>> GetUsersAsync();
+    Task<Result<GetUserDto>> GetCurrentUserAsync();
 }

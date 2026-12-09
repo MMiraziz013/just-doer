@@ -17,6 +17,9 @@ public class GroupConfigurations : IEntityTypeConfiguration<Group>
             .HasMaxLength(100)
             .HasColumnName("title");
 
+        builder.Property(g => g.Position)
+            .HasColumnName("position");
+
         builder.Property(g => g.CreatedById)
             .HasColumnName("created_by");
 
@@ -27,7 +30,9 @@ public class GroupConfigurations : IEntityTypeConfiguration<Group>
             .HasColumnName("updated_at");
 
         builder.HasMany(g => g.CardItems)
-            .WithOne(c => c.Group);
+            .WithOne(c => c.Group)
+            .HasForeignKey(c => c.GroupId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasOne(g => g.Creator)
             .WithMany(u => u.CreatedGroups)

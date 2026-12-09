@@ -3,7 +3,6 @@ using ApplicationLayer.Common.Models;
 using ApplicationLayer.Common.Settings;
 using ApplicationLayer.Features.Auth.DTOs;
 using DomainLayer.Enums;
-using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -22,6 +21,7 @@ public class AuthService(
     public async Task<Result<AuthResult>> RegisterAsync(RegisterRequestDto request, UserRole role = UserRole.User)
     {
         // if username already exists
+        request.Username = request.Username.Trim();
         var existingUser = await context.Users
             .FirstOrDefaultAsync(u => u.Username == request.Username);
 
@@ -34,6 +34,9 @@ public class AuthService(
         var user = new DomainLayer.Entities.User()
         {
             Username = request.Username,
+            PasswordHash = passwordHasher.Hash(request.Password),
+            Role = role,
+            IsActive = true
         };
 
         context.Users.Add(user);

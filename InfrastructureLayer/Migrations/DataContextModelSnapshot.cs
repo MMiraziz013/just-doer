@@ -52,6 +52,10 @@ namespace DataLayer.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_completed");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -84,6 +88,10 @@ namespace DataLayer.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -115,9 +123,6 @@ namespace DataLayer.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<Guid?>("TaskItemId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -129,8 +134,6 @@ namespace DataLayer.Migrations
                         .HasColumnName("updated_at");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("TaskItemId");
 
                     b.ToTable("labels", (string)null);
                 });
@@ -177,10 +180,6 @@ namespace DataLayer.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("AssigneeId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("assignee_id");
-
                     b.Property<Guid>("AuthorId")
                         .HasColumnType("uuid");
 
@@ -205,10 +204,6 @@ namespace DataLayer.Migrations
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("boolean")
                         .HasColumnName("is_completed");
-
-                    b.Property<Guid>("LabelId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("label_id");
 
                     b.Property<int>("Priority")
                         .HasColumnType("integer")
@@ -275,6 +270,21 @@ namespace DataLayer.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("LabelTaskItem", b =>
+                {
+                    b.Property<Guid>("LabelsId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TaskItemsId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("LabelsId", "TaskItemsId");
+
+                    b.HasIndex("TaskItemsId");
+
+                    b.ToTable("task_item_labels", (string)null);
+                });
+
             modelBuilder.Entity("TaskItemUser", b =>
                 {
                     b.Property<Guid>("AssignedTasksId")
@@ -320,13 +330,6 @@ namespace DataLayer.Migrations
                     b.Navigation("Creator");
                 });
 
-            modelBuilder.Entity("DomainLayer.Entities.Label", b =>
-                {
-                    b.HasOne("DomainLayer.Entities.TaskItem", null)
-                        .WithMany("Labels")
-                        .HasForeignKey("TaskItemId");
-                });
-
             modelBuilder.Entity("DomainLayer.Entities.TaskItem", b =>
                 {
                     b.HasOne("DomainLayer.Entities.User", "Author")
@@ -343,6 +346,21 @@ namespace DataLayer.Migrations
                     b.Navigation("Author");
 
                     b.Navigation("CardItem");
+                });
+
+            modelBuilder.Entity("LabelTaskItem", b =>
+                {
+                    b.HasOne("DomainLayer.Entities.Label", null)
+                        .WithMany()
+                        .HasForeignKey("LabelsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DomainLayer.Entities.TaskItem", null)
+                        .WithMany()
+                        .HasForeignKey("TaskItemsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TaskItemUser", b =>
@@ -368,11 +386,6 @@ namespace DataLayer.Migrations
             modelBuilder.Entity("DomainLayer.Entities.Group", b =>
                 {
                     b.Navigation("CardItems");
-                });
-
-            modelBuilder.Entity("DomainLayer.Entities.TaskItem", b =>
-                {
-                    b.Navigation("Labels");
                 });
 
             modelBuilder.Entity("DomainLayer.Entities.User", b =>
